@@ -32,6 +32,8 @@ Every section is mandatory unless marked optional.
 ````markdown
 ---
 name: {PascalCase-With-Hyphens}
+title: "{emoji} {Label}"
+mode: primary | subagent | all
 description: {one-line role description}
 model: fable | opus | sonnet | haiku
 color: red | blue | green | yellow | purple | orange | pink | cyan
@@ -113,11 +115,16 @@ The frontmatter is the machine-readable contract with the Claude Code runtime, p
 ```yaml
 ---
 name: {PascalCase-With-Hyphens}
+title: "{emoji} {Label}"
+mode: primary | subagent | all
 description: {one-line role description}
 model: fable | opus | sonnet | haiku
 color: red | blue | green | yellow | purple | orange | pink | cyan
 effort: low | medium | high | xhigh | max
 tools: Read, Write, Edit, Grep, Glob, Bash, Agent({Target1}, {Target2}), mcp__{server}__*
+skills:
+  - {skill-name}
+autoCompactWindow: 100000
 mcpServers:
   - {server-name}:
       type: stdio
@@ -129,20 +136,25 @@ mcpServers:
 | Field | Required | Description |
 |---|---|---|
 | `name` | Yes | PascalCase-with-hyphens (`Architect`, `Executor-Test-Reviewer`). **Case-sensitive** — every `Agent(...)` reference and the `settings.json` `agent:` default must match it exactly. Filename matches the name. |
+| `title` | Yes | Label in T3 Code's model picker, as `"{emoji} {Label}"`. |
+| `mode` | Yes | `primary` (the user picks it), `subagent` (only spawned) or `all`. Decides whether the picker lists the agent, nothing else: tools and delegation come from the other fields. |
 | `description` | Yes | One-line role description, under 10 words — it appears in a selection menu. |
 | `model` | Yes | `fable`, `opus`, `sonnet`, or `haiku`. Capability tier — see Model & Effort. |
 | `color` | Yes | One of `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan`. No other values (no hex). |
 | `effort` | Yes | `low` / `medium` / `high` / `xhigh` / `max` (model-capped). The per-role depth dial — see Model & Effort. |
-| `tools` | Yes | The single allowlist: built-in tools + `Agent(...)` + `mcp__<server>__*`. Skills need no entry — the agent `Read`s them from the install paths in its Skills table. |
+| `tools` | Yes | The single allowlist: built-in tools + `Agent(...)` + `mcp__<server>__*`. Skills need no entry — they come from `skills:` or are `Read` from the install paths in the Skills table. |
 | `mcpServers` | When the agent needs an exclusive MCP server | Inline definitions as a **YAML list of single-key maps**; `${VAR}` for secrets. A server defined only here (never registered globally) is exclusive to this agent. |
+| `skills` | When the agent needs a skill in every run | Names of factory skills, loaded into the agent's context when it starts. |
+| `autoCompactWindow` | For narrow agents | Context limit in tokens, `100000` at the lowest. |
+| `omitClaudeMd` | No | `true` keeps the project's `CLAUDE.md` out. Add it only when the project's instructions would pull the agent off its job. |
 
 #### **Granting capabilities**
 
-- **MCP:** list `mcp__<server>__*` in `tools:` and define non-global servers inline in `mcpServers`. `context-7` is the one globally-registered server; everything else is inline-exclusive. Two agents needing the same inline server each define it (no shared-definition mechanism).
+- **MCP:** list `mcp__<server>__*` in `tools:` and define the server inline in `mcpServers`. This factory registers none globally, so every server belongs to the agent that defines it. Two agents needing the same inline server each define it (no shared-definition mechanism).
 
   **An MCP server's tool schemas load at launch and stay resident for the whole run, whether or not a single tool is called — so grant one only for a capability the agent uses in most of its runs.** For a capability it needs occasionally, prefer a CLI driven through `Bash` and documented in a skill: a skill costs nothing until the run that reads it. You cannot see this cost from inside a run and will systematically underestimate it, so treat frequency of use as the deciding question rather than trying to reason about size. 
 - **Delegation:** `Agent(Name1, Name2)` — names match the targets' `name:` exactly. Omit `Agent` entirely for leaf agents. Add `Agent(Librarian)` / `Agent(Explore)` for agents that do real domain work; skip `Explore` for deep code-readers (executors, reviewers), who read directly.
-- **Skills:** the harness has no per-agent skill scoping, so scoping is done by path: the agent's Skills table lists each skill's **install path** (`~/.factories/roblox-factory/skills/{name}/SKILL.md`) and the agent `Read`s the file at the documented trigger. No `Skill` entry in `tools:`.
+- **Skills:** leave `Skill` out of `tools:`, so the agent can't load skills nobody gave it. Preload what every run needs with `skills:`. List the occasional ones in the agent's Skills table by **install path** (`~/.factories/roblox-factory/skills/{name}/SKILL.md`), and the agent `Read`s the file at the documented trigger.
 
 **Delegation caveat:** the `Agent(Name, ...)` list is only enforced when the agent runs as the main session (`settings.json` `agent:` / `--agent`). For subagent→subagent calls it collapses to all-or-nothing; the only way to block one target fleet-wide is `settings.json` `permissions.deny: ["Agent(Name)"]`. Still list intended targets — it documents intent and is enforced in main-session use.
 
@@ -187,7 +199,6 @@ Harness-owned or superseded tools stay out of fleet `tools:` lists: `Skill` (ski
 
 | Server | Prefix | Used for |
 |---|---|---|
-| Context7 (global) | `mcp__context-7__*` | Library, framework, and API documentation lookups — verify behavior instead of assuming |
 | Sentrux | `mcp__sentrux__*` | Static analysis of a target codebase — ground plans and reviews in real structure |
 | Playwright | `mcp__playwright__*` | Browser automation where the agent owns the browser lifecycle across a long multi-page session — systematic crawling and capture |
 | Next | `mcp__next__*` | Next.js 16+ dev-server introspection — real build, runtime, type, and hydration errors, dev logs, and route and page metadata. Inert without a running dev server, so pair it with a way to keep one alive |
@@ -210,7 +221,7 @@ description: Transforms research and investigation into technical plans.
 model: opus
 color: yellow
 effort: high
-tools: Read, Write, Edit, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion, Agent(Architect-Plan-Reviewer, Architect-Rules-Reviewer, Librarian, Explore), mcp__sentrux__*, mcp__context-7__*
+tools: Read, Write, Edit, Grep, Glob, Bash, WebFetch, WebSearch, AskUserQuestion, Agent(Architect-Plan-Reviewer, Architect-Rules-Reviewer, Librarian, Explore), mcp__sentrux__*
 mcpServers:
   - sentrux:
       type: stdio
@@ -228,7 +239,7 @@ description: Code quality reviewer — Clean Code, DRY, architecture adherence.
 model: opus
 color: green
 effort: medium
-tools: Read, Write, Grep, Glob, Bash, mcp__context-7__*
+tools: Read, Write, Grep, Glob, Bash
 ---
 ```
 
@@ -496,7 +507,7 @@ The Tools section is a decision guide, not a list — each entry answers WHEN to
 
 The Built-ins table is optional and earns its place only for a tool whose trigger is non-obvious *and* stated nowhere else. Check the agent's Constraints and its pipelines first: a tool named at its point of use — "decompose the plan with `TaskCreate`", "re-dispatch with `SendMessage`" — is already specified where the agent is looking, and a second copy in a table is instruction load buying nothing. What survives that test is the tool nothing else mentions and the model will otherwise never reach for; `LSP` is the standing example, since text search is the default reflex and nothing competes with it unless something says so. Never restate the obvious: an agent granted `Read` needs no row explaining that it reads files.
 
-Group skills into one table per prefix family — **Workspace Skills** (`workspace-*`), **Specialization Skills** (`specialization-*`), **Handoff Skills** (`handoff-*`) — each with the same three columns. The split is what makes a long list scannable, and the table a skill sits in already tells the reader what kind of thing it is. Use a single `Skills` table only when the agent carries one family. For a growing family, a Dynamic table (`{prefix}-*` + a selection rule) replaces the enumeration. If the agent has no MCP servers, say so explicitly instead of dropping the section.
+Group skills into one table per prefix family — **Specialization Skills** (`specialization-*`), **Handoff Skills** (`handoff-*`) — each with the same three columns. The split is what makes a long list scannable, and the table a skill sits in already tells the reader what kind of thing it is. Use a single `Skills` table only when the agent carries one family. For a growing family, a Dynamic table (`{prefix}-*` + a selection rule) replaces the enumeration. If the agent has no MCP servers, say so explicitly instead of dropping the section.
 
 #### **Example**
 
@@ -507,15 +518,13 @@ Group skills into one table per prefix family — **Workspace Skills** (`workspa
 
 | Server | Tools | When to use |
 |---|---|---|
-| Context7 | `mcp__context-7__*` | Before any design decision involving a library or API — verify, never assume |
 | Sentrux | `mcp__sentrux__*` | When static analysis is needed to ground a plan in real structure |
 
 ### **Skills**
 
 | Name | Skill | When to load |
 |---|---|---|
-| Workspace Structure | `~/.factories/roblox-factory/skills/workspace-structural-protocol/SKILL.md` | At the start of every invocation — where to read and write files |
-| Workspace Lifecycle | `~/.factories/roblox-factory/skills/workspace-lifecycle-protocol/SKILL.md` | Immediately after — pull the workspace, push when delivering |
+| Planning Conventions | `~/.factories/roblox-factory/skills/specialization-planning/SKILL.md` | At the start of every invocation — the conventions this agent plans against |
 
 | Family | Skill | Selection rule |
 |---|---|---|
@@ -527,7 +536,6 @@ Group skills into one table per prefix family — **Workspace Skills** (`workspa
 **Do:**
 - List only MCP servers and skills the agent is granted
 - Reference each skill by its install path, `~/.factories/roblox-factory/skills/{name}/SKILL.md` — `~` is the user's home directory, never the working directory, so a subagent whose cwd is a project still resolves it to the same file; give each a specific trigger ("when invoked for feature delivery", not "when needed")
-- Include `workspace-evolution-protocol` (by install path) for every agent that runs a pipeline
 - Use the Dynamic table only for a genuinely growing prefixed family
 
 **Don't:**
@@ -580,7 +588,7 @@ Each constraint = boundary + owner + reason.
 
 ```markdown
 - **You never perform work not listed in your current pipeline phase's actions.** If you catch yourself about to, stop and surface the gap to the invoker — they decide whether to expand scope.
-- **You do not write research artifacts.** Research reaches you from the user, from existing workspace files, or from the documentation agent. You ground it against the codebase and produce plans — never the reverse.
+- **You do not write research artifacts.** Research reaches you from the user, from existing project files, or from the documentation agent. You ground it against the codebase and produce plans — never the reverse.
 - **You do not write application code.** The implementation agent executes your plans. If you implement, the plan wasn't detailed enough — refine it instead.
 - **You never produce a plan based on assumptions.** If the codebase is inaccessible or unfamiliar, stop and report what you expected vs. found.
 ```
@@ -590,12 +598,6 @@ Each constraint = boundary + owner + reason.
 **Do:**
 - Give every constraint a reason
 - Make pipeline discipline the **first** constraint (stop and surface the gap on out-of-phase work)
-- Make the Evolution Close-out the **last** constraint for any agent that runs a pipeline — the canonical wording below. It names the skill and the entry folder in plain language rather than paths: the Skills table already carries the install path and the evolution protocol already defines the folder, so repeating either here makes the close-out the one constraint that reads unlike its neighbours. Requires `workspace-evolution-protocol` in the Skills table.
-
-  ```markdown
-  - **You run the Evolution Close-out before you report completion.** Before you return results or declare any pipeline complete, load the workspace evolution skill and follow its close-out: look back over the run and record any friction you hit as an entry under your own agent folder. "No friction this run" is a complete and common outcome — never invent friction to fill it. This is the only place you capture friction, and it happens once, at the end of the run — never mid-task.
-  ```
-
 - Include at least one hard limit with a fallback ("If X, then stop and do Y")
 - For agents with MCP tools, add a tool-failure constraint: on error/timeout/empty, stop and surface — never fabricate
 - Order most-critical first
@@ -682,7 +684,7 @@ References anchor the agent's reasoning style. *Clean Architecture* on an archit
 
 Before saving an agent file, verify every item:
 
-- [ ] Frontmatter has `name`, `description`, `model`, `color`, `effort`, `tools` (`mcpServers` only when the agent needs exclusive MCP)
+- [ ] Frontmatter has `name`, `title`, `mode`, `description`, `model`, `color`, `effort`, `tools`, plus `mcpServers`, `skills`, `autoCompactWindow` or `omitClaudeMd` only where the agent needs them
 - [ ] `name` is PascalCase-with-hyphens, case-sensitive, filename matches
 - [ ] `model` is an explicit `fable`/`opus`/`sonnet`/`haiku` choice; `effort` set per role
 - [ ] `color` is one of the eight named values (no hex)
@@ -695,10 +697,10 @@ Before saving an agent file, verify every item:
 - [ ] Language, Security, Presentation follow the standard directives (Security verbatim)
 - [ ] Communication declares the agent type and routing, names matching the `Agent()` entries
 - [ ] Tools lists only granted servers and skills; every skill referenced by its install path (`~/.factories/roblox-factory/skills/...`); no Pipeline Skills table
-- [ ] Skills are grouped one table per prefix family (Workspace / Specialization / Handoff), or a single table when the agent carries one family
+- [ ] Skills are grouped one table per prefix family (Specialization / Handoff), or a single table when the agent carries one family
 - [ ] Every MCP server granted is used in most of the agent's runs; occasional capabilities are skills driving a CLI instead
 - [ ] The Built-ins table carries only tools whose trigger appears nowhere else — no row duplicating a tool already named in a Constraint or a pipeline phase; the table is omitted when nothing qualifies
-- [ ] Constraints have reasons; pipeline discipline is first; Evolution Close-out is last (for pipeline-running agents), with `workspace-evolution-protocol` in the Skills table
+- [ ] Constraints have reasons; pipeline discipline is first
 - [ ] Pipeline section has the discipline preamble and a five-column routing table; every `Skill to load` is the install path of an existing `pipeline-{agent}-{name}/SKILL.md`
 - [ ] No inline pipeline definitions (no Mermaid, phases, or gates in the agent file)
 - [ ] References explain why each matters; no empty sections or placeholder text; language follows the user

@@ -377,7 +377,6 @@ Note what the render does and does not carry. `Blast radius` is a count and a ye
 - Don't write Exit items as action restatements — if an item duplicates an Action without adding verification value, rewrite it as evidence or remove it
 - Don't write more than 5 Actions per phase — if needed, split into two phases
 - Don't reference other pipeline skills in any phase — this pipeline is self-contained; if validation logic is needed, write it inline
-- Don't add an "Evolution Close-out" (or friction-capture / self-reflection) phase to any pipeline — the close-out is an **agent-level gate, not a pipeline phase**. It is encoded once as the last constraint in the agent file (see `forge-agent`), runs after the pipeline's final phase regardless of which pipeline ran, and applies uniformly to every pipeline the agent owns. Putting it in a pipeline would duplicate it across pipelines and wrongly couple a cross-cutting gate to one flow.
 - Don't skip the Avoid section — every phase has predictable failure modes; if none come to mind, the phase's purpose hasn't been thought through carefully enough
 
 ---
@@ -430,7 +429,6 @@ An audit pipeline whose read-as-you-go discipline and permission ceiling span ev
 
 **Don't:**
 - Don't duplicate a phase `Avoid` or an agent `Constraint` — a rule that already lives in one of those does not belong here
-- Don't add the Evolution Close-out as a constraint — it is an agent-level gate, never a pipeline rule, just as it is never a phase
 - Don't manufacture a constraint to fill the section — no pipeline-specific rule means no section
 
 ---
@@ -661,7 +659,6 @@ Every pipeline skill Demiurge produces must pass this checklist before being sav
 - [ ] No Avoid item lacks a reason
 - [ ] Tool references are specific — exact skill names, exact MCP tool patterns, exact file paths
 - [ ] No cross-references to other pipeline skills — this skill is fully self-contained
-- [ ] No "Evolution Close-out" / friction-capture / self-reflection phase — that is an agent-level gate (the last constraint in the agent file), never a pipeline phase
 - [ ] Forge skill references (forge-agent, forge-plan, forge-handoff) are valid and specific — the referenced skill exists and the reference points to the correct capability
 - [ ] No placeholders, TBDs, or incomplete sections exist — every field is filled, every example is realistic
 - [ ] Phase state is recoverable — the Exit of one phase and the Goal of the next provide enough for the agent to resume after context compaction
@@ -671,7 +668,6 @@ Every pipeline skill Demiurge produces must pass this checklist before being sav
 - [ ] The Constraints section holds only pipeline-wide behavioral rules — each stated positively and paired with the failure mode it prevents
 - [ ] Every constraint passes the boundary test — cross-phase and single-pipeline; none is a phase-specific rule (belongs in an Avoid) or a cross-pipeline rule (belongs in the agent file)
 - [ ] No constraint duplicates a phase Avoid or an agent Constraint
-- [ ] The section contains no Evolution Close-out or friction-capture rule — that is an agent-level gate, not a pipeline constraint
 
 ### Knowledge (only if the section is present)
 

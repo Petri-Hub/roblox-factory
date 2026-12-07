@@ -337,7 +337,7 @@ These standards apply to every open-structure plan, regardless of domain.
 
 **Every freehand section must state its purpose.** The first 1-3 sentences of a freehand section must answer: what does this section define, and why does the executor need it? A section without a purpose statement is a section that doesn't know why it exists.
 
-**Source every specification.** Types, configurations, API shapes, and tool-specific syntax must trace to a file path, documentation link, or ADR. "The existing scripts are..." must be followed by "Source: verified at `apps/shelf-api/package.json:6-14`" or "Source: GitHub Actions documentation, verified via Context7." Unverified specifications are assumptions, and assumptions become silent bugs.
+**Source every specification.** Types, configurations, API shapes, and tool-specific syntax must trace to a file path, documentation link, or ADR. "The existing scripts are..." must be followed by "Source: verified at `apps/shelf-api/package.json:6-14`" or "Source: GitHub Actions documentation, verified against the official docs." Unverified specifications are assumptions, and assumptions become silent bugs.
 
 **Configuration values must be grounded.** If the plan specifies environment variables, default values, or configuration constants, each must trace to where that value comes from — a Terraform file, an existing config file, a verified documentation source. Invented configuration values are assumptions, and assumptions become silent bugs.
 

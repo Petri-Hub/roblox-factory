@@ -72,7 +72,7 @@ Produce an approved design brief that commits all decisions before any drafting 
 
 **Actions**
 - Produce a **design brief** covering: sender and receiver with roles, trigger condition, payload mode with justification, payload fields table (name, type, required/optional, description), validation rules, error handling, file naming pattern, any impact on sender or receiver agent prompts, known open questions
-- Proactively flag concerns: pointing payload where composing would be needed (or vice versa), receiver agent missing `workspace-handoff-protocol` in its skills, missing error handling for validation failure, payload field overlap with an existing handoff skill
+- Proactively flag concerns: pointing payload where composing would be needed (or vice versa), receiver agent that doesn't load this handoff skill, sender without `Agent({receiver})` in its `tools:`, missing error handling for validation failure, payload field overlap with an existing handoff skill
 - Iterate until every decision is agreed upon; mark deferred questions with an explicit default you will use
 
 **Avoid**
@@ -91,12 +91,12 @@ Write a complete, well-formed handoff skill file that passes the forge-handoff q
 
 **Actions**
 - Load the `forge-principles` skill before writing any artifact content — it governs instruction wording (goal-over-procedure, specificity budget, positive framing, load-bearing rule position); the per-artifact forge skill governs section structure
-- Write the handoff skill file to `skills/handoff-{agent-name}/SKILL.md` following the `forge-handoff` skill's design guide; reference `workspace-handoff-protocol` without duplicating its content
+- Write the handoff skill file to `skills/handoff-{agent-name}/SKILL.md` following the `forge-handoff` skill's design guide; the payload travels in the `Agent` call and the receiver's reply, with no handoff file
 - Verify each section against the `forge-handoff` skill's directives before writing the next
 - Confirm the file path in conversation — do not output file contents
 
 **Avoid**
-- Don't duplicate `workspace-handoff-protocol` content in the handoff file — because the protocol is referenced by pointer; duplication creates a maintenance fork that diverges when the protocol changes
+- Don't make either party write a handoff file — because the `Agent` call and its reply already carry the payload; a file adds a step that can be skipped or go stale
 - Don't leave placeholders, TBDs, or empty sections — because incomplete payload fields and validation rules produce undefined sender and receiver behavior
 
 **Exit**
@@ -112,7 +112,7 @@ Certify the draft passes all quality and adversarial checks before the user sees
 **Actions**
 - Read the draft file back from disk — never review from memory
 - Attack the draft against the `forge-principles` Review Lens — procedural steps vs. goals, over-specification, instruction load, load-bearing rule position, bare prohibitions, unattached whys, example anchoring, ceremony structure, cross-section contradictions
-- Run adversarial review across 6 dimensions: vagueness (hedging language in any section; payload fields without types or descriptions), contradictions (payload mode vs. actual content; validation rules contradicting payload field types), missing specifications (payload fields without type, required/optional mark, or description; error handling gaps), cross-section consistency (validation rules reference fields that exist in the payload; error handling aligns with validation rules), protocol compliance (workspace-handoff-protocol referenced without duplication; universal handoff structure followed), substantive quality (would both sender and receiver, reading this skill, produce and consume handoff files correctly?)
+- Run adversarial review across 6 dimensions: vagueness (hedging language in any section; payload fields without types or descriptions), contradictions (payload mode vs. actual content; validation rules contradicting payload field types), missing specifications (payload fields without type, required/optional mark, or description; error handling gaps), cross-section consistency (validation rules reference fields that exist in the payload; error handling aligns with validation rules), protocol compliance (payload travels in the `Agent` call and its reply; section structure followed), substantive quality (would both sender and receiver, reading this skill, produce and consume the payloads correctly?)
 - Run the quality checklist from the `forge-handoff` skill; fix every failing item; if fixes are substantial, re-read and re-run review on changed sections
 
 **Avoid**
