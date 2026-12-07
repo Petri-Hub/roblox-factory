@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Stands in for `claude` in T3 Code, where each preset is listed as a model.
+"""Stands in for `claude` in T3 Code, where factory agents are listed as models.
 
-Picking a preset runs its agent. The agent file is the only source of the model, effort,
-prompt and skills, so a preset behaves the same picked in T3 or spawned as a subagent.
+Picking one runs that agent. The agent file is the only source of its model, effort, prompt
+and skills, so it behaves the same picked in T3 or spawned as a subagent. Two more lines in
+the file are for T3: `mode` (primary, subagent or all) says whether the picker lists the
+agent, and `title` is the label it shows.
 """
 import json
 import os
@@ -12,62 +14,112 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 FACTORY = Path(__file__).resolve().parents[1]
+T3_SETTINGS = Path.home() / ".t3/userdata/settings.json"
+PROJECT_INSTRUCTIONS = ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/.claude/rules/**"]
 
 
-def read_agent(name):
-    frontmatter = (FACTORY / "agents" / f"{name}.md").read_text().split("---", 2)[1]
-    agent = dict(re.findall(r"^(model|effort):[ \t]*(\S+)", frontmatter, re.M))
-    skills = re.search(r"^skills:[ \t]*(\[.*?\]|(?:\n[ \t]*-.*)+)", frontmatter, re.M)
-    agent["skills"] = re.findall(r"\w[\w-]*", skills.group(1)) if skills else []
-    return {"name": name, **agent}
+def load_agents():
+    """Every factory agent, keyed by the model ID that T3 uses for it."""
+    agents = {}
+    for file in sorted((FACTORY / "agents").glob("*.md"), key=lambda file: file.name.lower()):
+        # A file without frontmatter is skipped, so one mistake doesn't take every agent down.
+        if not (frontmatter := re.match(r"---\n(.*?)\n---", file.read_text(), re.S)):
+            continue
+        fields = "name|title|mode|model|effort|autoCompactWindow|omitClaudeMd"
+        agent = dict(re.findall(rf"^({fields}):[ \t]*(.*?)[ \t]*$", frontmatter[1], re.M))
+        agent = {key: value.strip("\"'") for key, value in agent.items()}
+        skills = re.search(r"^skills:[ \t]*(\[.*?\]|(?:\n[ \t]*-.*)+)", frontmatter[1], re.M)
+        agent["skills"] = re.findall(r"\w[\w-]*", skills[1]) if skills else []
+        agent.setdefault("name", file.stem)
+        agents[f"factory-{agent['name'].lower()}"] = agent
+    return agents
 
 
-def load_presets():
-    entries = json.loads((FACTORY / "presets.json").read_text())
-    return {entry["slug"]: read_agent(entry["agent"]) for entry in entries}
+def sync_model_list():
+    """Lists the pickable agents in each T3 provider that runs this wrapper."""
+    try:
+        pickable = {
+            slug: agent.get("title") or agent["name"]
+            for slug, agent in load_agents().items()
+            if agent.get("mode") in ("primary", "all")
+        }
+        settings = json.loads(T3_SETTINGS.read_text())
+        changed = False
+        for provider in settings["providerInstances"].values():
+            config = provider.get("config", {})
+            if Path(config.get("binaryPath", "")).resolve() != Path(__file__).resolve():
+                continue
+            listed = {model["slug"]: model for model in config.get("customModels", []) if isinstance(model, dict)}
+            models = [{**listed.get(slug, {}), "slug": slug, "name": title} for slug, title in pickable.items()]
+            if config.get("customModels") != models:
+                config["customModels"] = models
+                changed = True
+        if changed:
+            temporary = T3_SETTINGS.with_name(f"settings.json.{os.getpid()}.tmp")
+            with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+                json.dump(settings, file, indent=2)
+            os.replace(temporary, T3_SETTINGS)
+    except (OSError, ValueError, KeyError):
+        pass  # Not running under T3, or a file is halfway through an edit.
 
 
-def find_preset(presets, model):
-    return presets.get(model.split("[")[0])
+def find_agent(agents, model):
+    return agents.get(model.split("[")[0])
 
 
-def launch_arguments(argv, presets):
-    arguments, preset, incoming = [], None, iter(argv)
+def subagent_only_settings(agent):
+    """Frontmatter that Claude Code honors for subagents alone, as settings for a main session."""
+    settings = {}
+    if "autoCompactWindow" in agent:
+        settings["autoCompactWindow"] = int(agent["autoCompactWindow"])
+    if agent.get("omitClaudeMd") == "true":
+        settings["claudeMdExcludes"] = PROJECT_INSTRUCTIONS
+    return settings
+
+
+def launch_arguments(argv, agents):
+    arguments, agent, incoming = [], None, iter(argv)
     for argument in incoming:
         flag, joined, model = argument.partition("=")
         if flag != "--model":
             arguments.append(argument)
             continue
         model = model if joined else next(incoming, "")
-        preset = find_preset(presets, model)
-        arguments.append(f"--model={preset['model'] if preset else model}")
+        agent = find_agent(agents, model)
+        if agent is None:
+            arguments.append(f"--model={model}")
+        elif "model" in agent:
+            arguments.append(f"--model={agent['model']}")
     # T3 writes short text, such as thread titles, with --json-schema: a model is enough there.
-    if preset is None or "--json-schema" in argv:
+    if agent is None or "--json-schema" in argv:
         return arguments, None
-    # Without "off", a resumed conversation keeps the system prompt of the preset that started it.
-    arguments += ["--agent", preset["name"], "--system-prompt-snapshot", "off"]
-    if "effort" in preset:
-        arguments.append(f"--effort={preset['effort']}")
-    return arguments, preset
+    # Without "off", a resumed conversation keeps the system prompt of the agent that started it.
+    arguments += ["--agent", agent["name"], "--system-prompt-snapshot", "off"]
+    if "effort" in agent:
+        arguments.append(f"--effort={agent['effort']}")
+    # A running session ignores changes to these, so they apply to the agent that starts it.
+    if settings := subagent_only_settings(agent):
+        arguments += ["--settings", json.dumps(settings)]
+    return arguments, agent
 
 
-def preset_prompt(preset, host_prompt):
+def agent_prompt(agent, host_prompt):
     # T3 describes tools that these agents don't have, so only its file link hint is kept.
     # Claude Code preloads `skills:` for subagents alone, so they are added here.
     hint = re.findall(r"<runtime_info>.*?</runtime_info>", host_prompt, re.S)
-    skills = [(FACTORY / "skills" / name / "SKILL.md").read_text() for name in preset["skills"]]
+    skills = [(FACTORY / "skills" / name / "SKILL.md").read_text() for name in agent["skills"]]
     return "\n\n".join(hint + skills)
 
 
 class ControlTranslator:
     """Rewrites what T3 sends to a running session."""
 
-    def __init__(self, presets, preset):
-        self.presets = presets
-        self.preset = preset
+    def __init__(self, agent):
+        self.agent = agent
         self.switching_to = None
 
     def translate(self, line):
@@ -80,11 +132,11 @@ class ControlTranslator:
         except (ValueError, KeyError, TypeError):
             return line
 
-        if subtype == "initialize" and self.preset:
-            request["appendSystemPrompt"] = preset_prompt(self.preset, request.get("appendSystemPrompt", ""))
-        elif subtype == "set_model" and (preset := find_preset(self.presets, request.get("model") or "")):
-            request["model"] = preset["model"]
-            self.switching_to = preset
+        if subtype == "initialize" and self.agent:
+            request["appendSystemPrompt"] = agent_prompt(self.agent, request.get("appendSystemPrompt", ""))
+        elif subtype == "set_model" and (agent := find_agent(load_agents(), request.get("model") or "")):
+            request["model"] = agent.get("model")
+            self.switching_to = agent
         elif subtype == "apply_flag_settings" and self.switching_to:
             # T3 sends this right after set_model; `agent` is what swaps the prompt and tools.
             request["settings"]["agent"] = self.switching_to["name"]
@@ -110,19 +162,25 @@ def run_behind_translator(command, translator):
         except BrokenPipeError:
             pass
 
+    def keep_model_list_synced():
+        while True:
+            sync_model_list()
+            time.sleep(5)
+
     threading.Thread(target=forward, daemon=True).start()
+    threading.Thread(target=keep_model_list_synced, daemon=True).start()
     code = child.wait()
+    sync_model_list()
     # sys.exit would abort here: the forwarding thread can still be reading stdin.
     os._exit(code if code >= 0 else 128 - code)
 
 
 def main():
-    presets = load_presets()
-    arguments, preset = launch_arguments(sys.argv[1:], presets)
+    arguments, agent = launch_arguments(sys.argv[1:], load_agents())
     claude = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
     if sys.stdin.isatty():
         os.execv(claude, [claude, *arguments])
-    run_behind_translator([claude, *arguments], ControlTranslator(presets, preset))
+    run_behind_translator([claude, *arguments], ControlTranslator(agent))
 
 
 main()

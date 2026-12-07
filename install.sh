@@ -23,6 +23,6 @@ Home ready: $home
 2. In T3 Code, add a Claude provider with:
    Binary path:             $repo/bin/claude-factory
    CLAUDE_CONFIG_DIR path:  $home
-   Custom models:           the slugs and names in $repo/presets.json
+   Custom models:           none; the wrapper fills them from $repo/agents
 3. In that provider's model list, hide the built-in Claude models.
 MESSAGE

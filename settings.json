@@ -1,5 +1,10 @@
 {
-  "claudeMdExcludes": ["/home/*/.claude/CLAUDE.md", "/Users/*/.claude/CLAUDE.md"],
+  "claudeMdExcludes": [
+    "/home/*/.claude/CLAUDE.md",
+    "/home/*/.claude/rules/**",
+    "/Users/*/.claude/CLAUDE.md",
+    "/Users/*/.claude/rules/**"
+  ],
   "disableBundledSkills": true,
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,

@@ -1,5 +1,7 @@
 ---
 name: orchestrator
+title: "🧭 Orchestrator"
+mode: primary
 description: Test orchestrator that delegates all 3D modelling to the modeller.
 model: sonnet
 tools: Agent(modeller), Read
