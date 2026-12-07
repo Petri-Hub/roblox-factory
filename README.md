@@ -2,7 +2,7 @@
 
 <br>
 
-<h3 align="center">A software factory for Roblox work.<br>Claude Code agents for 3D modelling, texturing, and game development, picked from T3 Code</h3>
+<h3 align="center">A software factory for the full Roblox development workflow.<br>Agents for planning, modelling, texturing, and implementation — running in T3 Code</h3>
 
 <p align="center">
   <img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-D97757?logo=claude&logoColor=white" /> <a href="https://github.com/Petri-Hub/roblox-factory/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Petri-Hub/roblox-factory" /></a>
@@ -12,7 +12,7 @@
 
 ## About
 
-> **TL;DR:** a software factory — a folder of agents and skills wired into T3 Code as its own provider. Pick an agent from the model list and it runs with its own model, tools and instructions, isolated from your personal Claude Code setup. Built for Roblox work: 3D modelling, texturing, and game development.
+> **TL;DR:** a software factory wired into T3 Code as its own provider. Pick an agent from the model list and it runs with its own model, tools and instructions, isolated from your personal Claude Code setup. Built for the full Roblox development workflow: planning, 3D modelling, texturing, implementation, and release.
 
 ## How it works
 
