@@ -1,0 +1,12 @@
+{
+  "claudeMdExcludes": ["/home/*/.claude/CLAUDE.md", "/Users/*/.claude/CLAUDE.md"],
+  "disableBundledSkills": true,
+  "syncClaudeAiSkills": false,
+  "syncClaudeAiPlugins": false,
+  "env": {
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"
+  },
+  "permissions": {
+    "allow": ["Read(~/.factories/roblox-factory/**)"]
+  }
+}

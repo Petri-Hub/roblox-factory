@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Stands in for `claude` in T3 Code, where each preset is listed as a model.
+
+Picking a preset runs its agent. The agent file is the only source of the model, effort,
+prompt and skills, so a preset behaves the same picked in T3 or spawned as a subagent.
+"""
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+FACTORY = Path(__file__).resolve().parents[1]
+
+
+def read_agent(name):
+    frontmatter = (FACTORY / "agents" / f"{name}.md").read_text().split("---", 2)[1]
+    agent = dict(re.findall(r"^(model|effort):[ \t]*(\S+)", frontmatter, re.M))
+    skills = re.search(r"^skills:[ \t]*(\[.*?\]|(?:\n[ \t]*-.*)+)", frontmatter, re.M)
+    agent["skills"] = re.findall(r"\w[\w-]*", skills.group(1)) if skills else []
+    return {"name": name, **agent}
+
+
+def load_presets():
+    entries = json.loads((FACTORY / "presets.json").read_text())
+    return {entry["slug"]: read_agent(entry["agent"]) for entry in entries}
+
+
+def find_preset(presets, model):
+    return presets.get(model.split("[")[0])
+
+
+def launch_arguments(argv, presets):
+    arguments, preset, incoming = [], None, iter(argv)
+    for argument in incoming:
+        flag, joined, model = argument.partition("=")
+        if flag != "--model":
+            arguments.append(argument)
+            continue
+        model = model if joined else next(incoming, "")
+        preset = find_preset(presets, model)
+        arguments.append(f"--model={preset['model'] if preset else model}")
+    # T3 writes short text, such as thread titles, with --json-schema: a model is enough there.
+    if preset is None or "--json-schema" in argv:
+        return arguments, None
+    # Without "off", a resumed conversation keeps the system prompt of the preset that started it.
+    arguments += ["--agent", preset["name"], "--system-prompt-snapshot", "off"]
+    if "effort" in preset:
+        arguments.append(f"--effort={preset['effort']}")
+    return arguments, preset
+
+
+def preset_prompt(preset, host_prompt):
+    # T3 describes tools that these agents don't have, so only its file link hint is kept.
+    # Claude Code preloads `skills:` for subagents alone, so they are added here.
+    hint = re.findall(r"<runtime_info>.*?</runtime_info>", host_prompt, re.S)
+    skills = [(FACTORY / "skills" / name / "SKILL.md").read_text() for name in preset["skills"]]
+    return "\n\n".join(hint + skills)
+
+
+class ControlTranslator:
+    """Rewrites what T3 sends to a running session."""
+
+    def __init__(self, presets, preset):
+        self.presets = presets
+        self.preset = preset
+        self.switching_to = None
+
+    def translate(self, line):
+        try:
+            message = json.loads(line)
+            if message["type"] != "control_request":
+                return line
+            request = message["request"]
+            subtype = request["subtype"]
+        except (ValueError, KeyError, TypeError):
+            return line
+
+        if subtype == "initialize" and self.preset:
+            request["appendSystemPrompt"] = preset_prompt(self.preset, request.get("appendSystemPrompt", ""))
+        elif subtype == "set_model" and (preset := find_preset(self.presets, request.get("model") or "")):
+            request["model"] = preset["model"]
+            self.switching_to = preset
+        elif subtype == "apply_flag_settings" and self.switching_to:
+            # T3 sends this right after set_model; `agent` is what swaps the prompt and tools.
+            request["settings"]["agent"] = self.switching_to["name"]
+            if "effort" in self.switching_to:
+                request["settings"]["effortLevel"] = self.switching_to["effort"]
+            self.switching_to = None
+        else:
+            return line
+        return (json.dumps(message) + "\n").encode()
+
+
+def run_behind_translator(command, translator):
+    child = subprocess.Popen(command, stdin=subprocess.PIPE)
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, lambda received, _frame: child.send_signal(received))
+
+    def forward():
+        try:
+            for line in sys.stdin.buffer:
+                child.stdin.write(translator.translate(line))
+                child.stdin.flush()
+            child.stdin.close()
+        except BrokenPipeError:
+            pass
+
+    threading.Thread(target=forward, daemon=True).start()
+    code = child.wait()
+    # sys.exit would abort here: the forwarding thread can still be reading stdin.
+    os._exit(code if code >= 0 else 128 - code)
+
+
+def main():
+    presets = load_presets()
+    arguments, preset = launch_arguments(sys.argv[1:], presets)
+    claude = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+    if sys.stdin.isatty():
+        os.execv(claude, [claude, *arguments])
+    run_behind_translator([claude, *arguments], ControlTranslator(presets, preset))
+
+
+main()
