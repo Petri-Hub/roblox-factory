@@ -1,0 +1,6 @@
+__pycache__/
+.credentials.json
+.claude.json
+.env*
+.demiurge-backup/
+skills/synced/
